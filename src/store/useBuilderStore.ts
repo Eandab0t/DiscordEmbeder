@@ -228,7 +228,6 @@ export const useBuilderStore = create<BuilderState>()((set, get) => {
     lastRejected: null,
 
     customTemplates: loadCustomTemplates(),
-    webhookPresets: loadWebhookPresets(),
     saveTemplate: (name) => {
       const state = get();
       const template: SavedTemplate = {
@@ -304,9 +303,21 @@ export const useBuilderStore = create<BuilderState>()((set, get) => {
       }
       const { tree: without, removed } = removeFromTree(state.tree, key);
       if (!removed) return reject('Component no longer exists.');
+      // Drop targets carry indexes from the tree before removal. When a node
+      // moves down within its own parent, shifting left by one keeps the
+      // insert at the slot the user actually dropped on.
+      const sourceParentKey = findParentOf(state.tree, key)?.key ?? null;
+      let dropTarget = target;
+      if (target.slot === 'child' && target.parentKey === sourceParentKey) {
+        const siblings = sourceParentKey ? findNode(state.tree, sourceParentKey)?.children ?? [] : state.tree;
+        const fromIndex = siblings.findIndex((c) => c.key === key);
+        if (fromIndex !== -1 && fromIndex < target.index) {
+          dropTarget = { ...target, index: target.index - 1 };
+        }
+      }
       set({
         ...withHistory(state),
-        tree: insertIntoTree(without, removed, target),
+        tree: insertIntoTree(without, removed, dropTarget),
         selectedKey: key,
       });
       return { ok: true };
@@ -444,8 +455,8 @@ export const useBuilderStore = create<BuilderState>()((set, get) => {
           if (section) return addComponentOp(get, set, type, { parentKey: section.key, index: 0, slot: 'accessory' });
           // No section without an accessory: build one (with its first text) and drop the thumbnail in.
           return addComponentOp(get, set, ComponentType.Section, { parentKey: null, index: state.tree.length, slot: 'child' }, (mid) => {
-            const newSection = mid.tree[mid.tree.length - 1];
-            if (!isSectionNode(newSection)) return null;
+            const newSection = mid.selectedKey ? findNode(mid.tree, mid.selectedKey) : null;
+            if (!newSection || !isSectionNode(newSection)) return null;
             const text = createNode(ComponentType.TextDisplay);
             let tree = insertIntoTree(mid.tree, text, { parentKey: newSection.key, index: 0, slot: 'child' });
             const thumb = createNode(type);
@@ -465,8 +476,10 @@ export const useBuilderStore = create<BuilderState>()((set, get) => {
           ? { parentKey: container.key, index: container.children.length, slot: 'child' }
           : { parentKey: null, index: state.tree.length, slot: 'child' };
         return addComponentOp(get, set, ComponentType.ActionRow, rowTarget, (mid) => {
-          const builtRow = mid.tree[mid.tree.length - 1];
-          if (builtRow.data.type !== ComponentType.ActionRow) return null;
+          // The new row may sit inside a Container, so it is not the last
+          // root node — find it by the key addComponentOp just selected.
+          const builtRow = mid.selectedKey ? findNode(mid.tree, mid.selectedKey) : null;
+          if (!builtRow || builtRow.data.type !== ComponentType.ActionRow) return null;
           const child = createNode(type);
           return { tree: insertIntoTree(mid.tree, child, { parentKey: builtRow.key, index: 0, slot: 'child' }), selectedKey: child.key };
         });

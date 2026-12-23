@@ -50,7 +50,11 @@ export function parsePayloadJson(text: string): ImportResult {
     const outerEmpty = !Array.isArray(msg.components) || msg.components.length === 0;
     const snapshots = msg.message_snapshots;
     if (outerEmpty && Array.isArray(snapshots) && snapshots.length > 0) {
-      const inner = (snapshots[0] as Record<string, unknown>).message;
+      const snapshot = snapshots[0];
+      const inner =
+        snapshot && typeof snapshot === 'object'
+          ? (snapshot as Record<string, unknown>).message
+          : undefined;
       if (inner && typeof inner === 'object') {
         parsed = inner;
         warnings.push('Forwarded message detected — imported the snapshot of the original message.');
@@ -254,7 +258,16 @@ function validateComponent(
       }
       const kids: unknown[] = [];
       obj.components.forEach((child, i) => {
-        const validated = validateComponent(child, `${path}.components[${i}]`, errors, false);
+        const childPath = `${path}.components[${i}]`;
+        const ct = (child as Record<string, unknown> | null)?.type;
+        if (typeof ct === 'number' && ct !== ComponentType.TextDisplay) {
+          errors.push({
+            path: `${childPath}.type`,
+            message: `Type ${ct} can’t be a direct child of a Section.`,
+          });
+          return;
+        }
+        const validated = validateComponent(child, childPath, errors, false);
         if (validated) kids.push(validated);
       });
       let accessory: unknown = undefined;
