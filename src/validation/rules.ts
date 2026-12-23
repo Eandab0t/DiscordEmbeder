@@ -340,7 +340,16 @@ export function validateTree(tree: ComponentNode[]): ValidationIssue[] {
             nodeKey: node.key,
           });
         }
-        for (const c of node.children) visit(c);
+        for (const c of node.children) {
+          if (c.type !== ComponentType.TextDisplay) {
+            issues.push({
+              severity: 'error',
+              message: 'A Section can only hold Text Displays.',
+              nodeKey: c.key,
+            });
+          }
+          visit(c);
+        }
         if (isSectionNode(node) && node.accessory) visit(node.accessory);
         break;
       }
