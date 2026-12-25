@@ -228,7 +228,6 @@ export const useBuilderStore = create<BuilderState>()((set, get) => {
     lastRejected: null,
 
     customTemplates: loadCustomTemplates(),
-    webhookPresets: loadWebhookPresets(),
     saveTemplate: (name) => {
       const state = get();
       const template: SavedTemplate = {
